@@ -24,13 +24,13 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "AstroConnectSDK",
-            url: "https://github.com/infra-astropay/astro-connect-sdk-ios/releases/download/v1.0.16/AstroConnectSDK-1.0.16.zip",
-            checksum: "082e71d0d447039f78e7a0e796faaac52a8d6eeb40e3e91e69c6a87bd51b8400"
+            url: "https://github.com/infra-astropay/astro-connect-sdk-ios/releases/download/v1.0.17/AstroConnectSDK-1.0.17.zip",
+            checksum: "8ae9412c4cb9a5913746d7b87de00a011dd37bac4b779e8dc8766fd63de17629"
         ),
         .binaryTarget(
             name: "AstroConnectSDKNativeKYC",
-            url: "https://github.com/infra-astropay/astro-connect-sdk-ios/releases/download/v1.0.16/AstroConnectSDKNativeKYC-1.0.16.zip",
-            checksum: "6379ae3031e45c91594ff93d0af06b6e41071670eb099e6ca44ea40a03dd2270"
+            url: "https://github.com/infra-astropay/astro-connect-sdk-ios/releases/download/v1.0.17/AstroConnectSDKNativeKYC-1.0.17.zip",
+            checksum: "33a4c0eefb356894bd011e977fa3e06415402ea58e3ad8c6423b2d74cf62e92b"
         ),
         .target(
             name: "AstroConnectNativeKYCCafLink",

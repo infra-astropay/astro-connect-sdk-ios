@@ -7,8 +7,9 @@ The SDK ships in **two flavors**: a **core** product (`AstroConnectSDK`) for mos
 ## Requirements
 
 - iOS 15.0+
-- Xcode 14.0+
-- Swift 5.7+
+- Xcode 15.0+ and Swift 5.9+ at minimum — the package manifest requires Swift 5.9 tools. The SDK binaries are built with Xcode 16.4, so that version or later is recommended.
+
+> **Note:** The `AstroConnectSDKNativeKYC` product, added through Swift Package Manager, requires Xcode 16.3 or later: its CafSDK dependency pulls in a package that needs Swift 6.1 tools.
 
 ## Installation
 
@@ -18,12 +19,12 @@ The SDK ships **two products** at the same version — the same integration code
 
 | Product | Use when | On-device identity verification | Extra dependency |
 |---------|----------|---------------------------------|------------------|
-| `AstroConnectSDK` (core) | The standard product for most integrations. Identity verification, when the server requests it, runs through the standard in-app browser flow. | Not included | None |
-| `AstroConnectSDKNativeKYC` (native KYC) | You operate in a regulated market (e.g. Brazil) that requires **on-device identity verification** — face liveness and document capture handled natively in your app rather than in the in-app browser. | Included | Adds CafSDK (`7.0.0`) |
+| `AstroConnectSDK` (core) | The standard product for most integrations. Identity verification, when the server requests it, runs through the SDK's standard verification flow. | Not included | None |
+| `AstroConnectSDKNativeKYC` (native KYC) | You operate in a regulated market (e.g. Brazil) that requires **on-device identity verification** — face liveness and document capture handled natively in your app rather than by the SDK's standard verification flow. | Included | Adds CafSDK (`7.0.0`) |
 
 **Not sure which to pick?** Use the core **`AstroConnectSDK`** product — most integrations don't need native KYC, and switching to `AstroConnectSDKNativeKYC` later requires **no code changes** beyond the import (see [Switching between core and native KYC](#switching-between-core-and-native-kyc)).
 
-Both products expose the identical public API — only the import and the bundled native KYC capability differ. If you integrate `AstroConnectSDK` and a native KYC flow is requested, it returns an error result instead of running, and every other feature works normally.
+Both products expose the identical public API — only the import and the bundled native KYC capability differ. If you integrate `AstroConnectSDK` and a native KYC flow is requested, it does not run: the identity verification step ends on an error screen inside the SDK, and every other feature works normally.
 
 Import the product you chose:
 
@@ -47,7 +48,7 @@ Or add it to your `Package.swift`. The package exposes both products from the sa
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/infra-astropay/astro-connect-sdk-ios", from: "1.0.16")
+    .package(url: "https://github.com/infra-astropay/astro-connect-sdk-ios", from: "1.0.17")
 ]
 ```
 
@@ -158,7 +159,7 @@ let configuration = AstroConfiguration(
     theme: .system,                     // .light, .dark, .system (optional)
     language: "en",                     // Language code (optional, default: "en")
     flow: "home",                       // Specific flow (optional)
-    flowParams: ["topup": ["amount": 100]], // Flow parameters (optional)
+    flowParams: ["topup": ["amount": 100, "currency": "USD"]], // Flow parameters (optional)
     showHeader: true,                   // Show header bar with close button (optional, default: true)
     showHeaderLogo: true,               // Show co-branded logo in header (optional, default: true)
     embedded: true,                     // Embedded mode (optional, default: true)
@@ -195,295 +196,40 @@ let configuration = AstroConfiguration(
 | `appIssuer` | `String` | Yes | Application identifier |
 | `clientId` | `String` | Yes | Client identifier |
 | `partnerUserId` | `String` | Yes | Partner user identifier |
-| `phoneCode` | `String?` | No | Phone country code (e.g., `"51"`, `"54"`) |
-| `phoneNumber` | `String?` | No | Phone number |
-| `accessToken` | `String` | No | Authentication token. |
-| `theme` | `AstroTheme` | No | Visual theme: `.light`, `.dark`, `.system`. Default: `.system` |
-| `language` | `String` | No | Language code (e.g., `"en"`, `"es"`, `"pt"`). Default: `"en"` |
-| `flow` | `String` | No | Flow to execute (e.g., `"home"`, `"activities"`, `"topup"`, `"cards"`) |
-| `flowParams` | `[String: Any]` | No | Additional flow parameters |
-| `showHeader` | `Bool?` | No | Show header bar with close button and co-branded logo (default: `true`) |
-| `showHeaderLogo` | `Bool?` | No | Show co-branded issuer logo in the header (default: `true`) |
+| `phoneCode` | `String?` | No | Phone country code (e.g., `"51"`, `"54"`). Can also be sent in `flowParams` — see [Login Phone Prefill](FLOW-PARAMETERS.md#login-phone-prefill) |
+| `phoneNumber` | `String?` | No | Phone number. Can also be sent in `flowParams` — see [Login Phone Prefill](FLOW-PARAMETERS.md#login-phone-prefill) |
+| `accessToken` | `String` | No | Authentication token. The initializer requires the argument — pass an empty string when you have no token |
+| `theme` | `AstroTheme?` | No | Visual theme: `.light`, `.dark`, `.system`. Default: `.system` |
+| `language` | `String?` | No | Language code (e.g., `"en"`, `"es"`, `"pt"`). Default: `"en"` |
+| `flow` | `String?` | No | Flow to execute (e.g., `"home"`, `"activities"`, `"topup"`, `"cards"`, `"withdrawal"`). An unrecognized value opens the home |
+| `flowParams` | `[String: Any]?` | No | Additional flow parameters |
+| `showHeader` | `Bool?` | No | Show header bar with close button and co-branded logo (default: `true`). `nil` behaves as `true` |
+| `showHeaderLogo` | `Bool?` | No | Show co-branded issuer logo in the header (default: `true`). Only `true` shows it: unlike `showHeader`, an explicit `nil` hides the logo |
 | `embedded` | `Bool?` | No | Embedded mode (default: `true`) |
 | `biometricGracePeriod` | `TimeInterval?` | No | Seconds to skip biometric re-prompt after a successful auth. Default: `120` (2 min). Range: `0`–`600` (10 min). Set to `0` to always require biometric. |
 | `style` | `AstroStyle?` | No | Custom style settings for background and header (see [Style Customization](#style-customization)) |
-| `styleOverrides` | `[String: Any]?` | No | Free-form hex/color overrides forwarded to the web, mirroring the `AstroStyle` key shape. Escape hatch for tokens not yet in the typed catalog (see [Hex-string escape hatch via `styleOverrides`](#hex-string-escape-hatch-via-styleoverrides)) |
+| `styleOverrides` | `[String: Any]?` | No | Free-form color and typography overrides for the same tokens as `AstroStyle`, keyed by flat names and applied on top of `style`. Escape hatch for tokens not yet in the typed catalog (see [Hex-string escape hatch via `styleOverrides`](#hex-string-escape-hatch-via-styleoverrides)) |
 | `logSetting` | `AstroLogSetting?` | No | Logging configuration |
 
 <a id="home-banners"></a>
 
 ### Banners
 
-Banners are cross-cutting: you can pass them via `flowParams.banners` regardless of the active flow. The `bannerType` value determines where each banner is rendered, not the flow that was initialized. Four placements are supported:
+You can show banners on the home, the add-money flow and the onboarding flow by passing them in `flowParams.banners`. Placements, parameters, link targets, dismissal, blocking and auto-redirect are covered in [Banners](BANNERS.md).
 
-- `home-page` — full-screen banner shown once per session before the home loads (e.g. onboarding).
-- `home-header` — compact banner rendered at the top of the home.
-- `topup-select-method` — compact banner rendered on the payment method selection screen of the add-money flow.
-- `topup-select-currency` — compact banner rendered on the currency selection screen of the add-money flow. That screen is skipped for users who hold a single wallet, so a banner here is only seen by users with more than one currency.
-
-`home-header`, `topup-select-method`, and `topup-select-currency` all use the same horizontal strip layout: you can place several banners on the same surface, they scroll horizontally, and each one can be dismissed independently. `home-page` is the only full-screen placement.
-
-All banner fields below apply to every placement — to use a new surface, send the same banner payload with a different `bannerType`.
-
-Each banner is a dictionary inside the `banners` array.
-
-By default a banner's action navigates to a destination inside the SDK. Set `bannerLinkTarget` to `"external"` to send the user outside instead — to a website or to one of your own app's screens. See [Banner Link Target](#banner-link-target).
-
-```swift
-let configuration = AstroConfiguration(
-    environment: "sandbox",
-    appIssuer: "your-app-issuer",
-    clientId: "your-client-id",
-    partnerUserId: "your-partner-user-id",
-    accessToken: "your-access-token",
-    flow: "home",
-    flowParams: [
-        "banners": [
-            [
-                "bannerType": "home-page",
-                "bannerTitle": "Your wallet is ready to use!",
-                "bannerDescription": "Top up now and get 5% cashback on your first transaction.",
-                "bannerActionText": "Top Up Now",
-                "bannerDismissText": "Dismiss",
-                "bannerDeepLink": "topup",
-                "bannerImage": "banner-home-page-en",
-                "bannerImageSize": "30vh",
-            ],
-            [
-                "bannerType": "home-header",
-                "bannerTitle": "Your wallet is ready to use!",
-                "bannerDescription": "Top up now and get 5% cashback.",
-                "bannerActionText": "Top Up Now",
-                "bannerDeepLink": "topup",
-                "bannerImage": "banner-home-header-en",
-            ],
-            [
-                "bannerType": "home-header",
-                "bannerTitle": "See our latest promotions",
-                "bannerDescription": "Open the promotions page on our site.",
-                "bannerActionText": "View",
-                "bannerDeepLink": "https://example.com/promotions",
-                "bannerLinkTarget": "external",
-                "bannerImage": "banner-home-header-promos-en",
-            ],
-            [
-                "bannerType": "topup-select-method",
-                "bannerTitle": "Pay with card and save",
-                "bannerDescription": "No fees on card top-ups this month.",
-                "bannerActionText": "Learn more",
-                "bannerDeepLink": "https://example.com/promotions",
-                "bannerLinkTarget": "external",
-                "bannerDismissible": true,
-                "bannerImage": "banner-topup-method-en",
-            ],
-        ]
-    ]
-)
-```
-
-#### Banner Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `bannerType` | `String` | Yes | Banner placement: `"home-page"`, `"home-header"`, `"topup-select-method"` or `"topup-select-currency"` |
-| `bannerTitle` | `String?` | No | Title text |
-| `bannerDescription` | `String?` | No | Description text |
-| `bannerActionText` | `String?` | No | Primary action button label. If omitted on a strip banner (`home-header`, `topup-select-method`, `topup-select-currency`), a chevron is shown instead and the entire banner is clickable |
-| `bannerDismissText` | `String?` | No | Dismiss button label (only used by `home-page`) |
-| `bannerDeepLink` | `String` | Yes | Destination opened on action. With the default `bannerLinkTarget`, one of `"topup"`, `"activities"`, `"cards"`, `"withdrawal"`. With `bannerLinkTarget: "external"`, a full link — see [Banner Link Target](#banner-link-target) |
-| `bannerLinkTarget` | `String?` | No | Where `bannerDeepLink` opens: `"internal"` (default) or `"external"`. See [Banner Link Target](#banner-link-target) |
-| `bannerDismissible` | `Bool?` | No | Shows a close button on a strip banner (`home-header`, `topup-select-method`, `topup-select-currency`). Independent of the banner's action — a banner can be actionable and dismissible at the same time. See [Dismissing a strip banner](#dismissing-a-strip-banner) |
-| `bannerImage` | `String?` | No | Image asset name to render on the banner |
-| `bannerImageSize` | `String?` | No | Image size for `home-page` banners. Accepts a CSS length in `px`, `vh`, or `vw` (e.g. `"200px"`, `"50vh"`, `"40vw"`). Defaults to `30vh` when omitted or invalid |
-
-#### Banner Link Target
-
-`bannerLinkTarget` controls whether the banner action stays inside the SDK or leaves it.
-
-| Value | Behavior | `bannerDeepLink` format |
-|-------|----------|-------------------------|
-| `"internal"` (default) | Navigates to a destination inside the SDK | One of `"topup"`, `"activities"`, `"cards"`, `"withdrawal"` |
-| `"external"` | Leaves the SDK and hands the link to the system | A full link, either an `https://` URL or a custom scheme |
-
-When `bannerLinkTarget` is `"external"`, the format of `bannerDeepLink` decides what opens — you do not need to declare it separately:
-
-- `"https://example.com/promotions"` opens in the device browser.
-- `"yourapp://promotions"` opens the matching screen in your own app.
-
-Only pass links the device can resolve. A custom scheme with no app installed to handle it cannot be opened. Any value of `bannerLinkTarget` other than `"external"` is treated as `"internal"`.
-
-Omitting `bannerLinkTarget` keeps the previous behavior, so existing banner payloads need no changes.
-
-<a id="dismissing-a-header-banner"></a>
-
-#### Dismissing a strip banner
-
-`bannerDismissible` adds a close button to a strip banner (`home-header`, `topup-select-method` or `topup-select-currency`), letting the user hide it for the rest of the session. It is independent of the banner's action, so all four combinations are valid:
-
-| `bannerDeepLink` | `bannerDismissible` | Result |
-|---|---|---|
-| A destination | `true` | Banner is tappable **and** shows a close button |
-| A destination | omitted | Banner is tappable, no close button |
-| `"none"` | omitted | Close button only — the banner is not tappable |
-| `"none"` | `false` | Neither: the banner just displays its content |
-
-```swift
-[
-    "bannerType": "home-header",
-    "bannerTitle": "See our latest promotions",
-    "bannerActionText": "View",
-    "bannerDeepLink": "https://example.com/promotions",
-    "bannerLinkTarget": "external",
-    "bannerDismissible": true,
-]
-```
-
-When omitted, `bannerDismissible` keeps the previous behavior: a banner with `bannerDeepLink` set to `"none"` is dismissible, and any other banner is not. Existing payloads need no changes.
-
-A dismissal lasts for the current session and is remembered per banner, identified by its title, description, and image. Banners sharing the same surface are dismissed independently — closing one leaves the others in place.
+<a id="topup-flow-parameters"></a>
 
 ### Topup Parameters
 
-Topup parameters are cross-cutting: whenever the user lands on the topup amount screen — regardless of the flow that was initialized — you can preset the amount, the currency, and a list of suggested amounts that are rendered as pills below the amount input.
-
-Pass these values under a nested `topup` dictionary inside `flowParams`.
-
-`currency` is required for `amount` and `suggestedAmounts` to take effect: if it is omitted, or does not match the currency shown on the screen, neither is applied.
-
-```swift
-let configuration = AstroConfiguration(
-    environment: "sandbox",
-    appIssuer: "your-app-issuer",
-    clientId: "your-client-id",
-    partnerUserId: "your-partner-user-id",
-    accessToken: "your-access-token",
-    flow: "topup",
-    flowParams: [
-        "topup": [
-            "amount": 50,
-            "currency": "USD",
-            "suggestedAmounts": [50, 100, 200],
-        ]
-    ]
-)
-```
-
-For partners that operate multiple currencies, you can supply a per-currency preset map instead of (or alongside) the flat `suggestedAmounts` list. Keys are ISO 4217 codes (case-insensitive — they are normalized to uppercase internally):
-
-```swift
-// Per-currency preset map — overrides `suggestedAmounts` when present.
-// Keys are ISO 4217 codes (case-insensitive).
-let flowParams: [String: Any] = [
-    "topup": [
-        "suggestedAmountsByCurrency": [
-            "USD": [10, 25, 50, 100],
-            "EUR": [10, 20, 50, 100],
-            "BRL": [50, 100, 200, 500]
-        ]
-    ]
-]
-```
-
-> **Precedence:** When both `suggestedAmounts` and `suggestedAmountsByCurrency` are provided, the per-currency map wins. If the user is on a currency that is not a key in the map, no preset pills are shown — the flat list is NOT consulted as a fallback.
-
-> **Deprecated:** The flat keys `amount`, `currency`, and `suggestedAmounts` placed directly under `flowParams` are still accepted for backward compatibility, but the nested `flowParams.topup` shape is the recommended form. The flat keys will be removed in a future major version.
-
-#### Topup Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `amount` | `Double` | No | Pre-fills the amount input. Requires `currency` and only applied when it matches the screen currency |
-| `currency` | `String` | No | Target currency (ISO 4217 code, e.g., `"USD"`). Required for `amount` and `suggestedAmounts` to take effect |
-| `suggestedAmounts` | `[Double]` | No | List of positive amounts rendered as clickable pills below the input. Tapping a pill sets the input to that value. Requires `currency` and only rendered when it matches the screen currency. Ignored entirely when `suggestedAmountsByCurrency` is provided |
-| `suggestedAmountsByCurrency` | `[String: [Double]]` | No | Per-currency preset map. Keys are ISO 4217 codes (case-insensitive). When present, takes precedence over `suggestedAmounts`; if the screen currency is not a key in the map, no preset pills are shown |
+Whenever the user lands on the topup amount screen, you can preset the amount, the currency, a list of suggested amounts and the minimum amount through `flowParams.topup`. See [Topup Parameters](FLOW-PARAMETERS.md#topup-parameters).
 
 ### Onboarding Prefill
 
-Onboarding prefill lets you fill in some of the onboarding form fields with values you already
-hold for the user — for example the email address and personal data collected when they signed up
-in your app. Prefilled values are editable: the user still reviews and confirms the form before
-submitting it.
+You can fill in some of the onboarding form fields with values you already hold for the user through `flowParams.onboarding`. See [Onboarding Prefill](FLOW-PARAMETERS.md#onboarding-prefill).
 
-Pass these values under a nested `onboarding` dictionary inside `flowParams`. **No SDK update is
-required** — the values travel inside the existing `flowParams`, so this works on any installed SDK
-version.
+### Login Phone Prefill
 
-```swift
-let configuration = AstroConfiguration(
-    environment: "sandbox",
-    appIssuer: "your-app-issuer",
-    clientId: "your-client-id",
-    partnerUserId: "your-partner-user-id",
-    accessToken: "your-access-token",
-    flowParams: [
-        "onboarding": [
-            "stepEmail": [
-                "email": "user@example.com"
-            ],
-            "stepPersonalData": [
-                "firstName": "Ale",
-                "lastName": "Caballero",
-                "dob": "1990-05-14",
-                "documentNumber": "210.196.573-91",
-                "motherName": "Maria Caballero"
-            ],
-            "stepAddress": [
-                "postalCode": "01310-100"
-            ]
-        ]
-    ]
-)
-```
-
-Only `stepEmail`, `stepPersonalData` and `stepAddress` are recognized. Other step keys are
-accepted and ignored.
-
-Field keys are matched leniently — case and separators are ignored, so `firstName`, `first_name`
-and `First Name` all reach the same field. Which fields a step contains is decided by AstroPay and
-can vary by country and partner, so a key that matches no field in the step is ignored.
-
-#### Onboarding Parameters
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `stepEmail` | `[String: Any]` | No | Field values for the email step |
-| `stepPersonalData` | `[String: Any]` | No | Field values for the personal data step |
-| `stepAddress` | `[String: Any]` | No | Postal code for the address step — `postalCode` is the only accepted field |
-
-#### Step Fields
-
-| Step | Field | Type | Description |
-|------|-------|------|-------------|
-| `stepEmail` | `email` | `String` | Email address to prefill |
-| `stepPersonalData` | `firstName` | `String` | Given name to prefill |
-| `stepPersonalData` | `lastName` | `String` | Family name to prefill |
-| `stepPersonalData` | `dob` | `String` | Date of birth as `YYYY-MM-DD` (e.g., `"1990-05-14"`). Do not send a timestamp |
-| `stepPersonalData` | `documentNumber` | `String` | Identity document number to prefill. Both the formatted and the digits-only form are accepted (e.g., `"210.196.573-91"` or `"21019657391"`) |
-| `stepPersonalData` | `motherName` | `String` | Mother's name to prefill. Brazil only |
-| `stepAddress` | `postalCode` | `String` | Postal code / CEP. Both the formatted and the digits-only form are accepted (e.g., `"01310-100"` or `"01310100"`) |
-
-> **Existing values win:** prefill only fills fields that are still empty. Any value AstroPay
-> already holds for the user is kept and never overwritten.
-
-> **Not prefillable:** checkboxes and multi-select fields cannot be prefilled — consent and legal
-> declarations must be made by the user. The PIN field can never be prefilled.
-
-> **Document number formatting:** `documentNumber` is accepted with or without separators — dots,
-> hyphens and spaces are ignored when the value is checked. Send whichever form you hold; the user
-> can edit it before submitting.
-
-> **Address prefill covers the postal code only:** `postalCode` prefills the postal-code lookup
-> screen that opens the address step. The rest of the address is completed from that lookup, so no
-> other address field is accepted. The user still confirms the postal code — nothing is submitted
-> automatically.
-
-> **Unknown or invalid values are ignored silently:** nothing is shown to the user as an error and
-> nothing is reported back to your app. This covers unrecognized step keys, field keys that match no
-> field in the step, and a `dob` that is not in `YYYY-MM-DD` format or is not a real calendar date
-> (for example `1990-02-31`).
-
-> **Privacy:** send only data the user has consented to share with AstroPay. The values are used to
-> prefill an editable form that the user still confirms.
+You can fill in the phone number on the login screen through `flowParams.login`. See [Login Phone Prefill](FLOW-PARAMETERS.md#login-phone-prefill).
 
 ## Integration
 
@@ -527,7 +273,7 @@ struct ContentView: View {
     private func handleResult(_ result: AstroResult) {
         switch result {
         case .success:
-            print("Operation completed successfully")
+            print("SDK loaded and on screen")
         case .failure(let error):
             errorMessage = error.errorDetail
             showError = true
@@ -584,7 +330,7 @@ class MyViewController: UIViewController {
     private func handleResult(_ result: AstroResult) {
         switch result {
         case .success:
-            print("Operation completed successfully")
+            print("SDK loaded and on screen")
         case .failure(let error):
             showErrorAlert(message: error.errorDetail)
         case .closed(let code, let message):
@@ -618,7 +364,7 @@ class MyViewController: UIViewController {
 }
 ```
 
-> **Custom header?** If your host renders its own header instead of the built-in one, drive the SDK with `AstroConnectController` and set `showHeader = false` so you can wire your own close button to `controller.close(...)`. See [Custom Header](#custom-header) for the full setup.
+> **Custom header?** If your host renders its own header instead of the built-in one, drive the SDK with `AstroConnectController` and set `showHeader: false` so you can wire your own close button to `controller.close()`. See [Custom Header](#custom-header) for the full setup.
 
 ## Performance Optimization
 
@@ -696,7 +442,11 @@ AstroConnect.preload(
 
 ### Clearing SDK Data
 
-Resets the SDK to a clean state for the given environment. Also discards any active pre-load. Call this after user logout or when a fresh start is required.
+Resets the SDK to a clean state for the given environment and discards any active pre-load.
+
+> **For testing only — not recommended in production.** `clear` is meant for development and QA, for example to start from a clean state between test runs. Do not call it as part of your app's normal flow, such as on user logout.
+>
+> On iOS, stored data (cookies, local storage, caches) is removed only for the SDK's own domain. Session storage and in-memory caches are cleared for **all** web content your app displays.
 
 ```swift
 AstroConnect.clear(environment: "sandbox") {
@@ -718,10 +468,12 @@ AstroConnect.clear(environment: "sandbox") {
 
 The SDK returns an `AstroResult` with four possible states:
 
+> **`.success` means the SDK finished loading**, not that the user completed an operation. It is delivered once, when the SDK content is ready and shown in place of the loading view. If loading fails instead, you receive `.failure` and `.success` is not delivered. To follow what the user does afterwards, use `.event` and the `code` of `.closed`.
+
 ```swift
 @frozen
 public enum AstroResult {
-    case success                                       // Operation completed successfully
+    case success                                       // The SDK finished loading and is on screen
     case failure(AstroError)                           // An error occurred
     case closed(code: String, message: String)         // User closed the SDK — see Close payload
     case event(AstroEvent)                             // An analytics event was received
@@ -732,7 +484,7 @@ public enum AstroResult {
 private func handleResult(_ result: AstroResult) {
     switch result {
     case .success:
-        print("Operation completed successfully")
+        print("SDK loaded")
     case .failure(let error):
         print("Error: \(error.errorDetail)")
     case .closed(let code, let message):
@@ -763,9 +515,11 @@ Both are plain strings. There is no enum or whitelist on the integrator side; th
 | `CLOSED_BY_USER_NAVIGATED_BACK` | User backed out at the root of a flow sub-tree | descriptive (e.g., `User backed out of activities`) |
 | `CLOSED_BY_USER_DISMISSED_ERROR` | User dismissed a terminal-error screen | descriptive (e.g., `User dismissed biometric error`) |
 | `CLOSED_BY_USER_CANCELLED_PIN` | User cancelled the PIN re-prompt | `User cancelled PIN re-prompt` |
-| `CLOSED_BY_USER_SIGNED_OUT` | User signed out from inside the SDK | `User signed out` |
+| `CLOSED_BY_USER_SIGNED_OUT` | User signed out from inside the SDK, or closed their account | `User signed out` |
+| `CLOSED_BY_USER_COMPLETED_FLOW` | User completed a self-service flow that was the screen the SDK opened on | `User completed the self-service flow` |
+| `CLOSED_BY_USER_BANNER_ACTION` | User took the action of a partner banner configured with `bannerAfterAction: "closeSDK"` | descriptive, naming the banner type (e.g., `User followed the home-header banner action out of the SDK`) |
 
-The `CLOSED_BY_USER_NAVIGATED_BACK`, `CLOSED_BY_USER_DISMISSED_ERROR`, `CLOSED_BY_USER_CANCELLED_PIN`, and `CLOSED_BY_USER_SIGNED_OUT` entries above are common examples — the list of in-SDK codes is not exhaustive.
+The `CLOSED_BY_USER_NAVIGATED_BACK`, `CLOSED_BY_USER_DISMISSED_ERROR`, `CLOSED_BY_USER_CANCELLED_PIN`, `CLOSED_BY_USER_SIGNED_OUT`, and `CLOSED_BY_USER_COMPLETED_FLOW` entries above are common examples — the list of in-SDK codes is not exhaustive.
 
 
 ## Events
@@ -781,7 +535,7 @@ public struct AstroEvent {
     public let eventCategory: String                 // Category: "user_action", "page_view", etc.
     public let eventProperties: [String: Any]?       // Additional event data (optional)
     public let sessionId: String                     // Session identifier
-    public let appVersion: String                    // SDK version
+    public let appVersion: String                    // Version of the SDK content that emitted the event (not the SDK version you installed)
     public let platform: String                      // Platform: "ios"
 }
 ```
@@ -819,7 +573,7 @@ error.errorDetail      // Full detail: "[1003-01] No internet connection"
 | `1002` | `INVALID_CONFIG` | Invalid configuration |
 | `1003` | `NETWORK_ERROR` | Network error |
 | `1004` | `BRIDGE_ERROR` | Communication error with the app |
-| `1005` | `TIMEOUT` | Request timed out |
+| `1005` | `TIMEOUT` | The SDK did not finish loading in time |
 | `1006` | `CAMERA_PERMISSION` | Camera permission error |
 
 ### Network Error Subcodes (1003)
@@ -986,15 +740,16 @@ let configuration = AstroConfiguration(
 )
 ```
 
-> **Native KYC:** The native identity verification flow (available with the **`AstroConnectSDKNativeKYC`** product) also honors your `AstroConfiguration`. Your `style` / `styleOverrides` colors theme its screens — background, primary/brand color, on-screen text, and borders all follow your configured palette — and `theme` (`.light` / `.dark` / `.system`) sets light or dark mode. The native KYC screens render in the **device language**, not the SDK's `language` config — unlike the web flow, where `language` applies. An integration that sets no colors is unchanged.
+> **Native KYC:** The native identity verification flow (available with the **`AstroConnectSDKNativeKYC`** product) also honors your `AstroConfiguration`. Your `style` / `styleOverrides` colors theme its screens — background, primary/brand color, on-screen text, and borders all follow your configured palette — and `theme` (`.light` / `.dark` / `.system`) sets light or dark mode. The native KYC screens render in the **device language**, not the SDK's `language` config — unlike the rest of the SDK, where `language` applies. An integration that sets no colors is unchanged.
 
 ## Co-Branded Header Logo
 
 When `showHeaderLogo` is `true` (the default), the SDK header displays a co-branded logo for the issuer. The logo is fetched automatically based on the `appIssuer` value and the current theme.
 
-- The SDK looks for a logo at: `{baseUrl}/{appIssuer}_{theme}.webp`
+- The SDK looks for a logo at: `{baseUrl}/{appIssuer}_{theme}.webp`, with `appIssuer` in lowercase
 - If the issuer logo is not found, it falls back to the default AstroPay logo
-- Set `showHeaderLogo: false` to hide the logo entirely
+- Set `showHeaderLogo: false` to hide the logo entirely. Passing `nil` explicitly hides it too — only `true` shows the logo
+- The logo is part of the header, so it is never shown when `showHeader` is `false`
 
 ## Custom Header
 
@@ -1089,6 +844,8 @@ let configuration = AstroConfiguration(
 - [Changelog](CHANGELOG.md) — Version history and what changed in each release.
 - [Events Reference](EVENTS.md) — All analytics events emitted by the SDK, including screen names, event names, categories, and properties.
 - [Style Tokens Reference](STYLE-TOKENS.md) — Full catalog of design tokens accepted by `AstroStyle` (surface, text, border, buttons), plus cascade rules.
+- [Banners](BANNERS.md) — How to show banners inside the SDK: placements, parameters, link targets, dismissal and blocking.
+- [Flow Parameters](FLOW-PARAMETERS.md) — Optional `flowParams` values: topup presets, onboarding prefill and login phone prefill.
 - [Migration Guides](migrations/) — Step-by-step guides for upgrading between versions that include breaking changes.
 
 ## Support

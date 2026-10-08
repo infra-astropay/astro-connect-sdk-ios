@@ -62,9 +62,9 @@ let brand2 = UIColor(red: 0.0, green: 0.2, blue: 0.8, alpha: 1.0)
 let brand3 = UIColor(named: "BrandPrimary")
 ```
 
-Alpha is honored. `UIColor(red: 0.0, green: 0.0, blue: 1.0, alpha: 0.5)` (50%-opacity blue) round-trips on the wire as `#0000FF80` — fully opaque colors keep emitting 6-digit `#RRGGBB`, partially transparent colors emit 8-digit `#RRGGBBAA`.
+Alpha is honored. `UIColor(red: 0.0, green: 0.0, blue: 1.0, alpha: 0.5)` (50%-opacity blue) is equivalent to the hex string `#0000FF80`: in the SDK's hex format alpha comes last — `#RRGGBB` for fully opaque colors, `#RRGGBBAA` for partially transparent ones.
 
-> The typed `AstroStyle` API exposes color fields as `UIColor`. The escape-hatch `styleOverrides` dictionary still uses hex strings (`"#RRGGBB"` or `"#RRGGBBAA"`) because it is a free-form passthrough — see [Free-form overrides via `styleOverrides`](#free-form-overrides-via-styleoverrides).
+> The typed `AstroStyle` API exposes color fields as `UIColor`. The escape-hatch `styleOverrides` dictionary also accepts hex strings (`"#RRGGBB"` or `"#RRGGBBAA"`) — see [Free-form overrides via `styleOverrides`](#free-form-overrides-via-styleoverrides).
 
 ## Token reference
 
@@ -669,7 +669,7 @@ Global typography settings. Exposes a single field — `fontFamily` — used as 
 
 | Field        | Type      | Description |
 |--------------|-----------|-------------|
-| `fontFamily` | `String?` | Optional global default font family applied to every text token rendered by the SDK. When omitted, the SDK's static default is used. The partner is responsible for ensuring the requested family is registered in the host app and resolvable when the SDK renders; the SDK does not load fonts on your behalf. `fontFamily` is not validated — any non-null string is forwarded as-is; an empty string is dropped. |
+| `fontFamily` | `String?` | Optional global default font family applied to every text token rendered by the SDK. When omitted, the SDK's static default is used. The partner is responsible for ensuring the requested family is registered in the host app and resolvable when the SDK renders; the SDK does not load fonts on your behalf. `fontFamily` is not validated — any non-null string is used as-is; an empty string is dropped. |
 
 ### `AstroFontStyle`
 
@@ -683,7 +683,7 @@ Leaf type used by per-component typography slots (`button.typography.label`, `in
 | `letterSpacing` | `CGFloat?`  | Any number (px). May be negative for tighter tracking.           |
 | `fontFamily`    | `String?`   | Any non-null string accepted (no validation); an empty string is dropped. Applied to the specific component slot. The partner is responsible for ensuring the requested family is registered in the host app and resolvable when the SDK renders; the SDK does not load fonts on your behalf. |
 
-Invalid values (negative `fontSize`/`lineHeight`, `fontWeight` outside `100..900`) cause the typed `AstroStyle.validate()` to throw. `fontFamily` is not validated — any non-null string is forwarded as-is.
+Invalid values (negative `fontSize`/`lineHeight`, `fontWeight` outside `100..900`) cause the typed `AstroStyle.validate()` to throw. `fontFamily` is not validated — any non-null string is used as-is.
 
 ## Example
 
@@ -787,13 +787,13 @@ styleOverrides: [
 
 ### Accepted value forms
 
-- Top-level colors (e.g. `"surfaceBase"`, `"primaryColor"`). Color leaves accept **either** a hex string — 6-digit `"#RRGGBB"` or 8-digit `"#RRGGBBAA"` for alpha, leading `#` optional — **or** a `UIColor` value. Both forms are normalized to the same hex wire representation, so mixing them within the same dictionary is fine. Any malformed hex string causes `AstroConfiguration.validate()` to throw, so invalid hex is caught at configuration time rather than silently dropped at runtime; `UIColor` leaves are always considered valid.
+- Top-level colors (e.g. `"surfaceBase"`, `"primaryColor"`). Color leaves accept **either** a hex string — 6-digit `"#RRGGBB"` or 8-digit `"#RRGGBBAA"` for alpha, leading `#` optional — **or** a `UIColor` value. Both forms are normalized to the same hex representation, so mixing them within the same dictionary is fine. Any malformed hex string causes `AstroConfiguration.validate()` to throw, so invalid hex is caught at configuration time rather than silently dropped at runtime; `UIColor` leaves are always considered valid.
 - The `typography` dictionary, which accepts a single top-level `fontFamily` string — the global default font family, with the same semantics as the typed [`AstroTypography.fontFamily`](#astrotypography). Per-token nested keys (e.g. `typography.base500.fontFamily`, `typography.displayLarge.fontSize`) are **not** honored — they are silently ignored for forward compatibility, so partners migrating away from per-token overrides won't see validation errors but the values won't take effect either.
 - Per-component typography under the component slot (e.g. `button.typography.label.fontSize`, `input.typography.placeholder.fontSize`) — fully supported.
 
 Numeric values for `fontSize`, `lineHeight`, and `letterSpacing` are automatically normalized — you can pass either a number (e.g. `14`) or a string (e.g. `"14px"`); both work. Normalization recurses into nested dictionaries, so numbers inside `button.typography.label`, `input.typography.helper`, and any other per-component typography map are normalized the same way. `fontWeight` is the only typography field that is **not** normalized to a `"<n>px"` string — it stays an integer in the range `100..900` because it is a unitless weight.
 
-> The typed `AstroStyle` API uses `UIColor` for color fields; the free-form `styleOverrides` dictionary accepts **both** hex strings and `UIColor` values for color leaves. Internally both are converted to the same hex wire representation.
+> The typed `AstroStyle` API uses `UIColor` for color fields; the free-form `styleOverrides` dictionary accepts **both** hex strings and `UIColor` values for color leaves. Internally both are converted to the same hex representation.
 
 ```swift
 // Form 1 — hex string
@@ -802,7 +802,7 @@ styleOverrides: [
     "primaryColor": "#0033CC80"
 ]
 
-// Form 2 — UIColor (equivalent on the wire)
+// Form 2 — UIColor (equivalent result)
 styleOverrides: [
     "surfaceBase": UIColor.white,
     "primaryColor": UIColor(red: 0.0, green: 0.2, blue: 0.8, alpha: 0.5)
@@ -895,7 +895,7 @@ let configuration = AstroConfiguration(
     ]
 )
 
-// UIColor form (equivalent on the wire)
+// UIColor form (equivalent result)
 styleOverrides: [
     "backgroundColor": UIColor(red: 0.016, green: 0.075, blue: 0.067, alpha: 1),
     "primaryColor": UIColor(red: 0.0, green: 0.86, blue: 0.75, alpha: 1)
@@ -932,7 +932,7 @@ styleOverrides: [
     ]
 ]
 
-// UIColor form (equivalent on the wire)
+// UIColor form (equivalent result)
 styleOverrides: [
     "header": [
         "backgroundColor": UIColor.white,
@@ -941,4 +941,4 @@ styleOverrides: [
 ]
 ```
 
-> If a header color is present under `styleOverrides["header"]`, it is used for the native header even when the typed `AstroStyle.header.backgroundColor` / `borderColor` is also set — `styleOverrides` wins. The typed field is used only when no `styleOverrides` header key is present.
+> If a header color is present under `styleOverrides["header"]`, it is used for the header bar even when the typed `AstroStyle.header.backgroundColor` / `borderColor` is also set — `styleOverrides` wins. The typed field is used only when no `styleOverrides` header key is present.
