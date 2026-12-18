@@ -48,7 +48,7 @@ Or add it to your `Package.swift`. The package exposes both products from the sa
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/infra-astropay/astro-connect-sdk-ios", from: "1.0.17")
+    .package(url: "https://github.com/infra-astropay/astro-connect-sdk-ios", from: "1.0.18")
 ]
 ```
 
@@ -152,7 +152,7 @@ let configuration = AstroConfiguration(
     environment: "sandbox",             // "sandbox", "production"
     appIssuer: "your-app-issuer",       // Application identifier (your app name)
     clientId: "your-client-id",         // Client identifier (required)
-    partnerUserId: "your-partner-user-id", // Partner user identifier (required)
+    partnerUserId: "your-partner-user-id", // Partner user identifier (optional)
     phoneCode: "51",                    // Phone country code (optional)
     phoneNumber: "123456789",           // Phone number (optional)
     accessToken: "your-access-token",   // Authentication token
@@ -184,7 +184,20 @@ let configuration = AstroConfiguration(
     logSetting: AstroLogSetting(        // Log configuration (optional)
         enabled: true,
         logLevel: .debug
-    )
+    ),
+    deeplink: nil,                      // Destination of a tapped AstroPay push (optional)
+    pushToken: "your-fcm-token"         // Latest FCM token of your app (optional, needed for push notifications)
+)
+```
+
+`partnerUserId` is optional. A minimal configuration without it:
+
+```swift
+let configuration = AstroConfiguration(
+    environment: "sandbox",
+    appIssuer: "your-app-issuer",
+    clientId: "your-client-id",
+    accessToken: "your-access-token"
 )
 ```
 
@@ -195,7 +208,7 @@ let configuration = AstroConfiguration(
 | `environment` | `String` | Yes | Environment: `"sandbox"`, `"production"` |
 | `appIssuer` | `String` | Yes | Application identifier |
 | `clientId` | `String` | Yes | Client identifier |
-| `partnerUserId` | `String` | Yes | Partner user identifier |
+| `partnerUserId` | `String?` | No | Partner user identifier. When it is not provided (or is empty), partner account linking is skipped. See the note below |
 | `phoneCode` | `String?` | No | Phone country code (e.g., `"51"`, `"54"`). Can also be sent in `flowParams` — see [Login Phone Prefill](FLOW-PARAMETERS.md#login-phone-prefill) |
 | `phoneNumber` | `String?` | No | Phone number. Can also be sent in `flowParams` — see [Login Phone Prefill](FLOW-PARAMETERS.md#login-phone-prefill) |
 | `accessToken` | `String` | No | Authentication token. The initializer requires the argument — pass an empty string when you have no token |
@@ -210,6 +223,12 @@ let configuration = AstroConfiguration(
 | `style` | `AstroStyle?` | No | Custom style settings for background and header (see [Style Customization](#style-customization)) |
 | `styleOverrides` | `[String: Any]?` | No | Free-form color and typography overrides for the same tokens as `AstroStyle`, keyed by flat names and applied on top of `style`. Escape hatch for tokens not yet in the typed catalog (see [Hex-string escape hatch via `styleOverrides`](#hex-string-escape-hatch-via-styleoverrides)) |
 | `logSetting` | `AstroLogSetting?` | No | Logging configuration |
+| `deeplink` | `String?` | No | Destination of a tapped AstroPay push, as returned by `AstroConnect.handlePushTap`. Takes priority over `flow`. See [Push Notifications](#push-notifications) |
+| `pushToken` | `String?` | No | Latest FCM registration token of your app, not the APNs device token. AstroPay needs it to send pushes to the device. See [Push Notifications](#push-notifications) |
+
+> **Note:** If you do not send `partnerUserId`, AstroPay cannot link the user's AstroPay account to their account in your platform. Features that work per partner user — such as account linking and user-level notifications sent to your platform — are then not available for that user. Sign-in, the home and the flows work normally.
+
+> **Important:** If more than one user can sign in to your app on the same device, send `partnerUserId`. The SDK uses it to detect that a different user opened it and to end the previous user's AstroPay session. Without it, the next user can see the previous user's AstroPay session.
 
 <a id="home-banners"></a>
 
@@ -366,6 +385,53 @@ class MyViewController: UIViewController {
 
 > **Custom header?** If your host renders its own header instead of the built-in one, drive the SDK with `AstroConnectController` and set `showHeader: false` so you can wire your own close button to `controller.close()`. See [Custom Header](#custom-header) for the full setup.
 
+## Push Notifications
+
+AstroPay can send push notifications to your users through your app. Your app receives every push and hands it to the SDK, which handles only the ones from AstroPay.
+
+**You need** Firebase Cloud Messaging (FCM) in your app, with your APNs key uploaded to your Firebase project, and the **Push Notifications** and **Background Modes > Remote notifications** capabilities. AstroPay sends the pushes through your Firebase project: contact the AstroPay integrations team to set this up before going live.
+
+1. **Receive:** call `AstroConnect.handlePush(userInfo)` in `userNotificationCenter(_:willPresent:withCompletionHandler:)` and in `application(_:didReceiveRemoteNotification:fetchCompletionHandler:)`. It returns `nil` when the push is not from AstroPay.
+2. **Handle the tap:** call `AstroConnect.handlePushTap(userInfo)` in `userNotificationCenter(_:didReceive:withCompletionHandler:)`.
+3. **Open the SDK** when the result is `.openSdk`, with its `deeplink` in the configuration.
+4. **Provide the token:** set the latest FCM registration token as `pushToken` every time you open or pre-load the SDK, and call `AstroConnect.updatePushToken(token)` when it changes. The APNs device token is not accepted.
+
+```swift
+// In your UNUserNotificationCenterDelegate, for visible pushes
+func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+) {
+    if let options = AstroConnect.handlePush(notification.request.content.userInfo) {
+        completionHandler(options)
+        return
+    }
+    // Not from AstroPay: present your own push as you already do
+    completionHandler([.banner, .list, .sound])
+}
+```
+
+```swift
+// In userNotificationCenter(_:didReceive:withCompletionHandler:)
+let userInfo = response.notification.request.content.userInfo
+if case .openSdk(let deeplink) = AstroConnect.handlePushTap(userInfo) {
+    let configuration = AstroConfiguration(
+        environment: "sandbox",
+        appIssuer: "your-app-issuer",
+        clientId: "your-client-id",
+        partnerUserId: "your-partner-user-id",
+        accessToken: "your-access-token",
+        deeplink: deeplink,
+        pushToken: latestFcmToken
+    )
+    // Present AstroConnectView with this configuration
+}
+completionHandler()
+```
+
+See the [Push Notifications guide](PUSH-NOTIFICATIONS.md) for the setup, the complete code, the behavior in each app state and how to test.
+
 ## Performance Optimization
 
 ### Pre-Warming (Recommended)
@@ -403,6 +469,7 @@ Pre-loads the SDK with a specific configuration before presenting it to the user
 > **Important:** A pre-load is **single-use** and **configuration-bound**.
 > - Once `AstroConnectView` is presented, the pre-loaded session is consumed. To keep the instant-open behavior the next time the user enters the SDK, call `preload` again after the view is dismissed.
 > - If the configuration passed to `AstroConnectView` differs from the one used in `preload`, the pre-load is discarded and the SDK initializes normally. If the configuration may change after pre-loading, call `preload` again with the updated configuration to restore the fast path.
+> - `deeplink` and `pushToken` are the exception: a different value does not discard the pre-load, and the SDK uses the ones of the configuration passed to `AstroConnectView`.
 > - When biometric authentication is required for the user, any prompt is automatically deferred until `AstroConnectView` is presented, so the user is never prompted before the SDK is on screen.
 
 ```swift
@@ -600,7 +667,6 @@ error.errorDetail      // Full detail: "[1003-01] No internet connection"
 |---------|-------|
 | `"appIssuer is required"` | Empty app issuer |
 | `"clientId is required"` | Empty client ID |
-| `"partnerUserId is required"` | Empty partner user ID |
 | `"Environment is not supported"` | Invalid environment |
 | `"biometricGracePeriod must be a whole number (integer seconds)"` | Non-integer value passed to `biometricGracePeriod` |
 | `"biometricGracePeriod must be between 0 and 600 seconds"` | `biometricGracePeriod` outside the supported range |
@@ -846,6 +912,7 @@ let configuration = AstroConfiguration(
 - [Style Tokens Reference](STYLE-TOKENS.md) — Full catalog of design tokens accepted by `AstroStyle` (surface, text, border, buttons), plus cascade rules.
 - [Banners](BANNERS.md) — How to show banners inside the SDK: placements, parameters, link targets, dismissal and blocking.
 - [Flow Parameters](FLOW-PARAMETERS.md) — Optional `flowParams` values: topup presets, onboarding prefill and login phone prefill.
+- [Push Notifications](PUSH-NOTIFICATIONS.md) — How to receive AstroPay pushes in your app, handle the tap and provide the push token.
 - [Migration Guides](migrations/) — Step-by-step guides for upgrading between versions that include breaking changes.
 
 ## Support

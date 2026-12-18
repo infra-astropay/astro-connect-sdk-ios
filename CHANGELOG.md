@@ -4,6 +4,18 @@ All notable changes to the AstroConnectSDK for iOS will be documented in this fi
 
 ---
 
+## [1.0.18]
+
+### Added
+
+- **Push notifications**: your app can now receive AstroPay pushes and open the SDK at the right screen when the user taps one. Optional: without the integration, nothing changes. See the [Push Notifications guide](PUSH-NOTIFICATIONS.md).
+
+### Changed
+
+- `partnerUserId` is now optional. When it is not provided, partner account linking is skipped. Existing integrations need no changes. If more than one user can sign in to your app on the same device, keep sending it. See [Configuration Parameters](README.md#configuration-parameters).
+
+---
+
 ## [1.0.17]
 
 ### Added

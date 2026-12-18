@@ -30,7 +30,7 @@ Reference document for all events dispatched through Astro Connect SDK.
 | `user_action` | The user interacted with a UI element (button tap, toggle, click) |
 | `validation` | A form or input validation passed successfully |
 | `validation_error` | A form or input validation failed |
-| `impression` | An element or step of a self-service flow became visible, or reported a state change (used by the [Dynamic Self-Service Flows](#dynamic-self-service-flows-dssf) events) |
+| `impression` | An element or step became visible, or reported a state change (used by the [Dynamic Self-Service Flows](#dynamic-self-service-flows-dssf) events and by `chat_new_message`) |
 
 ---
 
@@ -653,8 +653,18 @@ Reference document for all events dispatched through Astro Connect SDK.
 | `contact_support_click` | `user_action` | User tapped "Contact support" on an error screen/dialog | — |
 | `chat_open` | `page_view` | In-app support chat became visible. `eventProperties: { sectionApp: string }` — `sectionApp` is the app section the chat was opened from (e.g. `HELP_CENTER`, `TRANSFER`, `RECHARGE`) | 2026-09-16 |
 | `chat_close` | `user_action` | User dismissed the in-app support chat | 2026-09-16 |
+| `chat_new_message` | `impression` | The support team replied in the in-app support chat while the chat was closed. `eventProperties: { count: number }` — `count` is the total number of support replies the user has not read yet | 2026-10-09 |
 
 > `chat_open` and `chat_close` carry `screenName: chat`. `chat_open` fires only once the support chat is actually shown — tapping a help button when the chat is unavailable does not emit it. `chat_close` is not emitted when the chat closes because the user signs out.
+
+> `chat_new_message` carries `screenName: chat` and is meant to let your app tell the user that support has answered — for example with an in-app banner of your own. It fires only when the number of unread replies goes up; it is not sent when the number goes down, when it stays the same, or when the user opens the chat (opening the chat marks the replies as read). Its limits:
+> - For a user who already has a support conversation on the device, the SDK tracks replies from the start of the SDK session. If replies are already waiting at that moment, the event is sent once, shortly after the SDK screen opens, with the number of replies waiting.
+> - For any other user, it is only available after the user has opened the support chat at least once in the current SDK session. Before that, and after the user signs out, the SDK does not track replies.
+> - It is only sent while the SDK screen is visible. New replies are picked up when the SDK checks for them — for example when the user comes back to the SDK screen — not at the moment the agent sends them.
+> - Replies that arrive within about a second of each other are reported as a single event, with the total number of unread replies.
+> - It is not sent while the support chat is open on screen.
+> - It is not a push notification: nothing is delivered while the SDK is closed or your app is in the background.
+> - It does not include the content of the reply or any conversation identifier.
 
 ### Generic Buttons
 
